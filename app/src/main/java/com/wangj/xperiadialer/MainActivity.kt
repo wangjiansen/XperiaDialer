@@ -103,16 +103,20 @@ class MainActivity : ComponentActivity() {
      */
     private val homeResetTick = mutableIntStateOf(0)
 
+    /** 外部 tel: 进来时递增，用来自动打开拨号页（把号码带进去） */
+    private val openDialerTick = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 列表滚动、拨号盘动画都靠它跑满高刷
         HighRefresh.apply(this)
-        startNumber.value = intent?.data?.schemeSpecificPart ?: ""
+        startNumber.value = intent?.data?.schemeSpecificPart?.let { Uri.decode(it) } ?: ""
         setContent {
             XperiaDialerTheme {
                 MainScreen(
                     initialNumber = startNumber.value,
                     homeResetTick = homeResetTick.intValue,
+                    openDialerTick = openDialerTick.intValue,
                 )
             }
         }
@@ -120,8 +124,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        startNumber.value = intent.data?.schemeSpecificPart ?: ""
+        val num = intent.data?.schemeSpecificPart?.let { Uri.decode(it) }.orEmpty()
+        startNumber.value = num
         homeResetTick.intValue++
+        // 外部（美团/微信等）通过 tel: 呼叫时，号码写进去了还要把拨号页打开，
+        // 否则只停留在通话记录页 —— 用户看到的是「点了没反应」
+        if (num.isNotBlank()) openDialerTick.intValue++
     }
 }
 
@@ -140,7 +148,7 @@ private val RUNTIME_PERMISSIONS = buildList {
 }.toTypedArray()
 
 @Composable
-fun MainScreen(initialNumber: String, homeResetTick: Int = 0) {
+fun MainScreen(initialNumber: String, homeResetTick: Int = 0, openDialerTick: Int = 0) {
     val context = LocalContext.current
     var actionTick by remember { mutableIntStateOf(0) }
     var resumeTick by remember { mutableIntStateOf(0) }
@@ -320,6 +328,7 @@ fun MainScreen(initialNumber: String, homeResetTick: Int = 0) {
         onOpenPermissions = { showPermissions = true },
         onOpenDiagnostics = { showDiagnostics = true },
         homeResetTick = homeResetTick,
+        openDialerTick = openDialerTick,
     )
 
     if (showPermissions) {

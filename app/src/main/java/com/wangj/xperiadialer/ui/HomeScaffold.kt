@@ -91,6 +91,8 @@ fun HomeScaffold(
     onToast: (String) -> Unit,
     // 每次从桌面图标进入时递增，用来把 tab 拉回通话记录
     homeResetTick: Int = 0,
+    /** 外部 tel: 进来时递增，用来把拨号页打开并带出号码 */
+    openDialerTick: Int = 0,
     // 菜单
     onOpenPermissions: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -102,8 +104,17 @@ fun HomeScaffold(
     LaunchedEffect(homeResetTick) {
         if (homeResetTick > 0) tab = TAB_CALLLOG
     }
+
     var menuOpen by remember { mutableStateOf(false) }
     var dialerOpen by remember { mutableStateOf(false) }
+    /*
+     * 外部 tel: 呼叫（美团/微信点「联系客服」等）：号码已经在 number 里了，
+     * 这里只负责把拨号页打开 —— 否则只会停在通话记录页，看起来像没点到。
+     * 用 key 每次递增触发，同一个号码再次呼叫也能重新打开。
+     */
+    LaunchedEffect(openDialerTick) {
+        if (openDialerTick > 0) dialerOpen = true
+    }
 
     val title = when (tab) {
         TAB_FAVORITES -> "常用联系人"
