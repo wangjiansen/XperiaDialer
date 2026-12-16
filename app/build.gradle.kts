@@ -12,8 +12,8 @@ android {
         applicationId = "com.wangj.xperiadialer"
         minSdk = 29
         targetSdk = 35
-        versionCode = 46
-        versionName = "1.18.0"
+        versionCode = 47
+        versionName = "1.18.1"
     }
 
     // phone.dat 号段库不压缩，避免每次启动解压 4.6MB

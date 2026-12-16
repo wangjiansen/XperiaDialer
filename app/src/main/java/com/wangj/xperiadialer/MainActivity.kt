@@ -110,7 +110,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // 列表滚动、拨号盘动画都靠它跑满高刷
         HighRefresh.apply(this)
-        startNumber.value = intent?.data?.schemeSpecificPart?.let { Uri.decode(it) } ?: ""
+        val initial = intent?.data?.schemeSpecificPart?.let { Uri.decode(it) } ?: ""
+        startNumber.value = initial
+        // 冷启动时也要把号码带进拨号页：LaunchedEffect 初值是 0 不会触发，
+        // 所以这里直接给 1，拨号页一挂载就打开
+        if (initial.isNotBlank()) openDialerTick.intValue = 1
         setContent {
             XperiaDialerTheme {
                 MainScreen(
