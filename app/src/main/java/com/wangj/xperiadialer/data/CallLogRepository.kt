@@ -31,6 +31,8 @@ object CallLogRepository {
         val location: String,
         /** 联系人的 lookup URI，用于点头像打开系统快捷联系人卡片；陌生号码为空 */
         val lookupUri: String? = null,
+        /** 来电振铃秒数（我们自己记的，系统 CallLog 没有）；未记录时为 null */
+        val ringSec: Long? = null,
     ) {
         val displayName: String get() = name.ifBlank { number.ifBlank { "未知号码" } }
         val isMissed: Boolean get() = type == TYPE_MISSED
@@ -80,6 +82,15 @@ object CallLogRepository {
                                 durationSec = c.getLong(durIdx),
                                 location = if (locIdx >= 0) c.getString(locIdx).orEmpty() else "",
                                 lookupUri = if (lookupIdx >= 0) c.getString(lookupIdx) else null,
+                                ringSec = if (c.getInt(typeIdx) == TYPE_MISSED) {
+                                    RingDurationStore.find(
+                                        context,
+                                        PhoneLocationDb.normalize(
+                                            c.getString(numIdx).orEmpty()
+                                        ).orEmpty(),
+                                        c.getLong(dateIdx)
+                                    )
+                                } else null,
                             )
                         )
                     }

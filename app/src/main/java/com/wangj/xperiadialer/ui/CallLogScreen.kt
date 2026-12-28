@@ -243,7 +243,9 @@ private fun CallLogRow(
                     )
                     val sub = listOf(
                         entry.location.takeIf { it.isNotBlank() },
-                        if (entry.durationSec > 0) formatDuration(entry.durationSec) else null
+                        if (entry.durationSec > 0) formatDuration(entry.durationSec) else null,
+                        // 未接来电：系统没有通话时长，但有我们自己记的响铃时长
+                        entry.ringSec?.let { "响铃 ${it} 秒" }
                     ).filterNotNull().joinToString(" · ")
                     if (sub.isNotBlank()) {
                         Text(

@@ -10,6 +10,7 @@ import android.telecom.VideoProfile
 import android.util.Log
 import com.wangj.xperiadialer.data.ContactsRepository
 import com.wangj.xperiadialer.data.PhoneLocationDb
+import com.wangj.xperiadialer.data.RingDurationStore
 import com.wangj.xperiadialer.data.SpamVerdict
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,6 +100,15 @@ object CallManager {
      * 存空字符串算「查过但没有」，避免同一个号码反复回表。
      */
     private val nameCache = ConcurrentHashMap<String, String>()
+
+    /**
+     * 来电振铃计时：callId -> (归一化号码, RINGING 开始时刻)。
+     *
+     * 系统 CallLog 没有响铃时长字段（未接来电的 DURATION 恒为 0），
+     * 只能在来电时自己掐表，结束时写进 [RingDurationStore]。
+     */
+    private data class RingTimer(val number: String, val startMs: Long)
+    private val ringTimers = ConcurrentHashMap<String, RingTimer>()
 
     private val _uiState = MutableStateFlow(CallUiState())
     val uiState: StateFlow<CallUiState> = _uiState.asStateFlow()
@@ -207,6 +217,38 @@ object CallManager {
     fun isRinging(): Boolean =
         _uiState.value.calls.any { it.phase == CallPhase.RINGING }
 
+    /**
+     * 维护来电振铃计时。
+     *
+     * 判定「来电」必须看方向 —— STATE_RINGING 同时表示来电和拨出后的对方振铃，
+     * 只按 state 会把拨出也算成来电。
+     *
+     * 结束时写库的条件：来电（INCOMING）振铃后，无论被拒接、超时未接还是接通，
+     * 都记下响铃时长（接通的记录不会用于未接显示，但留着无害，也方便未来展示）。
+     */
+    private fun trackRingDuration(id: String, call: Call, newState: Int) {
+        val details = call.details
+        val isIncoming = details.callDirection == Call.Details.DIRECTION_INCOMING
+        val number = details.handle?.schemeSpecificPart
+            ?.let { PhoneLocationDb.normalize(it) }
+            .orEmpty()
+        if (newState == Call.STATE_RINGING && isIncoming && number.isNotEmpty()) {
+            ringTimers[id] = RingTimer(number, System.currentTimeMillis())
+            return
+        }
+        // 离开 RINGING（接通 / 拒接 / 未接超时 / 先挂断）
+        val timer = ringTimers.remove(id) ?: return
+        val ringMs = System.currentTimeMillis() - timer.startMs
+        val ringSec = (ringMs / 1000).coerceAtLeast(1L)
+        val ctx = synchronized(lock) { service }
+        if (ctx == null) {
+            Log.w(TAG, "trackRingDuration: no service, skip record")
+            return
+        }
+        RingDurationStore.record(ctx.applicationContext, timer.number, timer.startMs, ringSec)
+        Log.i(TAG, "ring duration ${timer.number} = ${ringSec}s (state=$newState)")
+    }
+
     fun addCall(call: Call) {
         // 真通话优先：立刻退出预览模式，避免假状态盖住真实来电
         fakeState = null
@@ -214,6 +256,7 @@ object CallManager {
         val cb = object : Call.Callback() {
             override fun onStateChanged(c: Call, state: Int) {
                 Log.i(TAG, "onStateChanged id=${idOf(c)} state=$state")
+                trackRingDuration(idOf(c), c, state)
                 push()
             }
 
