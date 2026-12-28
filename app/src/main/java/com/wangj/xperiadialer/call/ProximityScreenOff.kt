@@ -12,9 +12,13 @@ import android.util.Log
  * 必须自己持有 PROXIMITY_SCREEN_OFF_WAKE_LOCK。系统会接管距离传感器：
  * 物体靠近 → 关屏，离开 → 亮屏。
  *
- * 触发条件：**通话中（ACTIVE）或拨出尚未接通（DIALING）** 且走听筒。
- * 拨出后对方振铃期间也该息屏 —— 手机贴到耳边时屏幕还亮着，容易误触。
- * 免提 / 蓝牙 / 有线耳机时不该息屏，否则用户看不到界面。
+ * 触发条件：**通话中（ACTIVE）或拨出尚未接通（DIALING）**，且音频路由是
+ * 听筒或蓝牙耳机。拨出后对方振铃期间也该息屏 —— 手机贴到耳边时屏幕还亮着，
+ * 容易误触。
+ *
+ * 蓝牙耳机也启用：耳机通常是入耳的，用户不会盯着手机屏幕；手机还在手里或
+ * 口袋里贴着身体时亮着屏既费电又容易误触。免提 / 有线耳机仍不启用 ——
+ * 这两者用户通常要看屏幕（免提要点界面、有线耳机可能举着手机看画面）。
  */
 object ProximityScreenOff {
 
@@ -32,8 +36,11 @@ object ProximityScreenOff {
         val hasLiveCall = state.calls.any {
             it.phase == CallPhase.ACTIVE || it.phase == CallPhase.DIALING
         }
-        val earpieceOnly = state.audioRoute == CallAudioState.ROUTE_EARPIECE
-        setEnabled(context.applicationContext, hasLiveCall && earpieceOnly)
+        // 听筒和蓝牙耳机都该息屏（蓝牙耳机实际使用时手机会贴到耳边/口袋）
+        val shouldScreenOff =
+            state.audioRoute == CallAudioState.ROUTE_EARPIECE ||
+                state.audioRoute == CallAudioState.ROUTE_BLUETOOTH
+        setEnabled(context.applicationContext, hasLiveCall && shouldScreenOff)
     }
 
     fun release() {
