@@ -12,7 +12,8 @@ import android.util.Log
  * 必须自己持有 PROXIMITY_SCREEN_OFF_WAKE_LOCK。系统会接管距离传感器：
  * 物体靠近 → 关屏，离开 → 亮屏。
  *
- * 触发条件：通话已接通（ACTIVE）且走听筒。
+ * 触发条件：**通话中（ACTIVE）或拨出尚未接通（DIALING）** 且走听筒。
+ * 拨出后对方振铃期间也该息屏 —— 手机贴到耳边时屏幕还亮着，容易误触。
  * 免提 / 蓝牙 / 有线耳机时不该息屏，否则用户看不到界面。
  */
 object ProximityScreenOff {
@@ -23,9 +24,16 @@ object ProximityScreenOff {
 
     /** 根据当前通话状态决定是否持有 proximity 锁 */
     fun update(context: Context, state: CallUiState) {
-        val hasActiveCall = state.calls.any { it.phase == CallPhase.ACTIVE }
+        /*
+         * DIALING 也要算进来：它覆盖「刚拨出 / 对方振铃 / 接通前」整段。
+         * 原来只认 ACTIVE，拨出到接通这段窗口里 proximity 锁是空的，
+         * 用户贴耳朵时屏幕不会灭，这就是之前反馈的问题。
+         */
+        val hasLiveCall = state.calls.any {
+            it.phase == CallPhase.ACTIVE || it.phase == CallPhase.DIALING
+        }
         val earpieceOnly = state.audioRoute == CallAudioState.ROUTE_EARPIECE
-        setEnabled(context.applicationContext, hasActiveCall && earpieceOnly)
+        setEnabled(context.applicationContext, hasLiveCall && earpieceOnly)
     }
 
     fun release() {
